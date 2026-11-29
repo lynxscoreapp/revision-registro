@@ -1,0 +1,46 @@
+# Se corre solo cuando alguien con permiso lo pide (workflow_dispatch): no hay horario ni eventos de terceros.
+name: Registro y login de las webs
+
+on:
+  workflow_dispatch:
+    inputs:
+      nonce:
+        description: "Llave de un solo uso (vacía al correrlo a mano)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: registro
+  cancel-in-progress: false
+
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Instalar Playwright
+        run: npm install --no-save --no-audit --no-fund --ignore-scripts playwright@1.56.1
+
+      # La llave no se pasa por el entorno ni por la línea de comandos: el script la lee del evento y la oculta.
+      - name: Recorrer el registro de cada web
+        env:
+          RESULT_URL: ${{ secrets.RESULT_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node revisar-registro.mjs
+
+      - name: Guardar capturas de lo que falló
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: capturas
+          path: capturas
+          retention-days: 14
